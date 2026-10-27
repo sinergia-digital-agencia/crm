@@ -174,6 +174,10 @@ button{cursor:pointer;font-family:var(--font)}
 .client-row{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px;cursor:pointer;transition:border .15s}
 .client-row:hover{border-color:var(--vino-border);background:var(--vino-light)}
 
+.check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.check-grid .check-item{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:var(--surface);font-size:13px;font-weight:500;color:var(--text);cursor:pointer;transition:all .15s}
+.check-grid .check-item:hover{border-color:var(--vino);background:var(--vino-light)}
+.check-grid .check-item input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;accent-color:var(--vino);flex-shrink:0}
 /* MOBILE */
 @media(max-width:640px){
   .content{padding:10px}
@@ -418,8 +422,7 @@ button{cursor:pointer;font-family:var(--font)}
         <div class="form-group"><label>Estado</label><select id="f-estado"><option>Activo</option><option>Pausado</option><option>Terminado</option></select></div>
       </div>
       <div class="section-title" style="margin-top:16px">Servicio contratado</div>
-      <div class="form-row form-row-3">
-        <div class="form-group"><label>Tipo de servicio</label><select id="f-servicio"><option>Meta Ads</option><option>Guiones</option><option>Edición</option><option>Guiones + Edición</option><option>Full Service</option></select></div>
+      <div class="form-row">
         <div class="form-group"><label>Plan</label><select id="f-plan"><option>Bloom</option><option>Growth</option><option>Boost</option><option>Edición</option><option>Custom</option></select></div>
         <div class="form-group"><label>Modalidad</label><select id="f-modalidad" onchange="toggleModalidad()"><option value="3meses">3 meses (50/50)</option><option value="mensual">Mensual adelantado</option></select></div>
       </div>
@@ -427,6 +430,24 @@ button{cursor:pointer;font-family:var(--font)}
         <div class="form-group"><label>Monto mensual</label><input id="f-monto" type="number" placeholder="800" oninput="updateEstructura()"></div>
         <div class="form-group"><label>Moneda</label><select id="f-moneda" onchange="updateEstructura()"><option>USD</option><option>S/</option><option>COP</option></select></div>
         <div class="form-group"><label>Inicio del contrato</label><input id="f-inicio" type="date"></div>
+      </div>
+      <div class="section-title" style="margin-top:16px">Alcance del servicio</div>
+      <div class="form-group" style="margin-bottom:12px">
+        <label>¿Qué incluye este cliente?</label>
+        <div class="check-grid" id="f-incluye">
+          <label class="check-item"><input type="checkbox" value="guion"> Guionización</label>
+          <label class="check-item"><input type="checkbox" value="grabacion"> Grabación</label>
+          <label class="check-item"><input type="checkbox" value="edicion"> Edición</label>
+          <label class="check-item"><input type="checkbox" value="trafico"> Tráfico (Meta Ads)</label>
+          <label class="check-item"><input type="checkbox" value="crm"> Implementación de CRM</label>
+          <label class="check-item"><input type="checkbox" value="manychat"> Automatización ManyChat</label>
+          <label class="check-item"><input type="checkbox" value="web"> Sitio web</label>
+        </div>
+      </div>
+      <div class="form-row form-row-3">
+        <div class="form-group"><label>Piezas de contenido / mes</label><input id="f-piezas" type="number" min="0" placeholder="Ej: 12"></div>
+        <div class="form-group"><label>Guiones / mes</label><input id="f-guiones" type="number" min="0" placeholder="Ej: 12"></div>
+        <div class="form-group"><label>Otro servicio (opcional)</label><input id="f-alcance-otro" placeholder="Ej: landing, bot de ventas..."></div>
       </div>
       <div class="section-title" style="margin-top:16px">Pagos</div>
       <div class="hint-box" id="pagos-estructura"></div>
@@ -1061,7 +1082,7 @@ function renderDashboard() {
         return `<div class="client-row" onclick="verDetalle(this.dataset.id)" data-id="${c.id}">
           <div style="display:flex;align-items:center;gap:10px">
             <div class="avatar" style="width:34px;height:34px;font-size:12px">${initials(c.nombre)}</div>
-            <div><strong style="font-size:13px">${c.nombre}</strong><br><span style="font-size:11px;color:var(--text3)">${c.servicio} — ${c.plan}</span></div>
+            <div><strong style="font-size:13px">${c.nombre}</strong><br><span style="font-size:11px;color:var(--text3)">${servicioLabel(c)} — ${c.plan}</span></div>
           </div>
           <div style="text-align:right">
             ${docs.length > 0 ? `<div style="font-size:11px;color:var(--text3);margin-bottom:3px"><i class="ti ti-paperclip" style="font-size:11px"></i> ${docs.length}</div>` : ''}
@@ -1082,7 +1103,7 @@ function renderClientes() {
         const p = nextPago(c); const d = p ? diffDays(p.fecha) : null; const docs = c.docs || [];
         return `<tr>
           <td><div style="display:flex;align-items:center;gap:8px"><div class="avatar" style="width:28px;height:28px;font-size:11px">${initials(c.nombre)}</div><span style="font-weight:600">${c.nombre}</span></div></td>
-          <td>${c.servicio}</td><td><span class="badge badge-lilac">${c.plan}</span></td>
+          <td>${servicioLabel(c)}${c.piezas ? `<div style="font-size:11px;color:var(--text3)">${c.piezas} piezas/mes</div>` : ''}</td><td><span class="badge badge-lilac">${c.plan}</span></td>
           <td class="hide-mobile">${c.modalidad === '3meses' ? '3 meses' : 'Mensual'}</td>
           <td style="font-weight:600">${c.moneda} ${parseFloat(c.monto).toLocaleString()}</td>
           <td>${p ? `<div style="font-size:12px;color:var(--text2)">${fmtDate(p.fecha)}</div>${pagoBadge(d)}` : '—'}</td>
@@ -1521,7 +1542,7 @@ function verDetalle(id) {
             <div>
               <div style="font-size:18px;font-weight:700;letter-spacing:-.02em">${c.nombre}</div>
               <div style="font-size:13px;color:var(--text2);margin-top:2px">${c.contacto || ''} ${c.pais ? '· ' + c.pais : ''}</div>
-              <div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap">${estadoBadge(c.estado)} <span class="badge badge-lilac">${c.plan}</span> <span class="badge badge-vino">${c.servicio}</span></div>
+              <div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap">${estadoBadge(c.estado)} <span class="badge badge-lilac">${c.plan}</span> <span class="badge badge-vino">${servicioLabel(c)}</span></div>
             </div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
@@ -1529,6 +1550,7 @@ function verDetalle(id) {
             <div class="metric"><div class="metric-label">Cobrado</div><div class="metric-val" style="font-size:18px">${c.moneda} ${cobrado.toLocaleString()}</div></div>
             <div class="metric"><div class="metric-label">Por cobrar</div><div class="metric-val" style="font-size:18px;color:${porCobrar > 0 ? '#856404' : 'inherit'}">${c.moneda} ${porCobrar.toLocaleString()}</div></div>
           </div>
+          ${(c.piezas || c.guiones) ? `<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">${c.piezas ? `<span class="badge badge-blue">${c.piezas} piezas/mes</span>` : ''}${c.guiones ? `<span class="badge badge-lilac">${c.guiones} guiones/mes</span>` : ''}</div>` : ''}
           ${c.notas ? `<div style="margin-top:12px;background:var(--surface2);border-radius:var(--radius-sm);padding:10px 12px;font-size:13px;color:var(--text2);border:1px solid var(--border)"><i class="ti ti-notes" style="font-size:13px"></i> ${c.notas}</div>` : ''}
         </div>
         <div class="card">
@@ -1769,11 +1791,34 @@ function updateEstructura() {
     : `<strong>Mensual adelantado:</strong> ${mon} ${monto.toLocaleString()} al inicio de cada mes`;
 }
 
+const SERVICIOS_CAT = [
+  { k: 'guion', t: 'Guionización' }, { k: 'grabacion', t: 'Grabación' }, { k: 'edicion', t: 'Edición' },
+  { k: 'trafico', t: 'Tráfico (Meta Ads)' }, { k: 'crm', t: 'Implementación de CRM' },
+  { k: 'manychat', t: 'Automatización ManyChat' }, { k: 'web', t: 'Sitio web' }
+];
+function incluyeDesdeServicio(s) {
+  const m = { 'Meta Ads': ['trafico'], 'Guiones': ['guion'], 'Edición': ['edicion'], 'Guiones + Edición': ['guion', 'edicion'], 'Full Service': ['guion', 'grabacion', 'edicion', 'trafico'] };
+  return m[s] || [];
+}
+function getIncluyeForm() {
+  return Array.from(document.querySelectorAll('#f-incluye input:checked')).map(i => i.value);
+}
+function setIncluyeForm(arr) {
+  document.querySelectorAll('#f-incluye input').forEach(i => { i.checked = (arr || []).includes(i.value); });
+}
+function servicioLabel(c) {
+  const keys = Array.isArray(c.incluye) ? c.incluye.filter(Boolean) : [];
+  if (keys.length === 0 && !c.alcanceOtro) return c.servicio || '—';
+  const names = keys.map(k => { const s = SERVICIOS_CAT.find(x => x.k === k); return s ? s.t : k; });
+  if (c.alcanceOtro) names.push(c.alcanceOtro);
+  return names.join(' + ');
+}
+
 function resetForm() {
-  ['f-nombre', 'f-contacto', 'f-pais', 'f-monto', 'f-fp1', 'f-mp1', 'f-fp2', 'f-mp2', 'f-notas'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['f-nombre', 'f-contacto', 'f-pais', 'f-monto', 'f-fp1', 'f-mp1', 'f-fp2', 'f-mp2', 'f-notas', 'f-piezas', 'f-guiones', 'f-alcance-otro'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('f-estado').value = 'Activo';
-  document.getElementById('f-servicio').value = 'Meta Ads';
-  document.getElementById('f-plan').value = 'Lite';
+  setIncluyeForm([]);
+  document.getElementById('f-plan').value = 'Bloom';
   document.getElementById('f-modalidad').value = '3meses';
   document.getElementById('f-moneda').value = 'USD';
   document.getElementById('f-inicio').value = today();
@@ -1797,7 +1842,11 @@ function editarCliente() {
   document.getElementById('f-contacto').value = c.contacto || '';
   document.getElementById('f-pais').value = c.pais || '';
   document.getElementById('f-estado').value = c.estado;
-  document.getElementById('f-servicio').value = c.servicio;
+  const _inc = (Array.isArray(c.incluye) && c.incluye.length) ? c.incluye : incluyeDesdeServicio(c.servicio);
+  setIncluyeForm(_inc);
+  document.getElementById('f-piezas').value = c.piezas || '';
+  document.getElementById('f-guiones').value = c.guiones || '';
+  document.getElementById('f-alcance-otro').value = c.alcanceOtro || '';
   document.getElementById('f-plan').value = c.plan;
   document.getElementById('f-modalidad').value = c.modalidad;
   document.getElementById('f-monto').value = c.monto;
@@ -1905,11 +1954,18 @@ async function guardarCliente() {
   if (modalidad === '3meses') { const d = parseDate(inicio); d.setMonth(d.getMonth()+3); d.setDate(d.getDate()-1); fin = d.toISOString().split('T')[0]; }
   else { const d = parseDate(inicio); d.setMonth(d.getMonth()+1); d.setDate(d.getDate()-1); fin = d.toISOString().split('T')[0]; }
 
+  const incluye = getIncluyeForm();
+  const alcanceOtro = document.getElementById('f-alcance-otro').value.trim();
+  if (incluye.length === 0 && !alcanceOtro) { alert('Marca al menos un servicio que incluye el plan'); return; }
+  const piezas = parseInt(document.getElementById('f-piezas').value) || 0;
+  const guiones = parseInt(document.getElementById('f-guiones').value) || 0;
+  const servicioTexto = servicioLabel({ incluye, alcanceOtro });
+
   const data = {
     nombre, contacto: document.getElementById('f-contacto').value,
     pais: document.getElementById('f-pais').value,
     estado: document.getElementById('f-estado').value,
-    servicio: document.getElementById('f-servicio').value,
+    servicio: servicioTexto, incluye, alcanceOtro, piezas, guiones,
     plan: document.getElementById('f-plan').value,
     modalidad, monto, moneda: document.getElementById('f-moneda').value,
     inicio, fp1, mp1, fp2, mp2,
