@@ -655,9 +655,10 @@ button{cursor:pointer;font-family:var(--font)}
     <div class="form-row">
       <div class="form-group"><label>Monto mensual</label><input id="ren-monto" type="number" placeholder="0"></div>
       <div class="form-group"><label>Moneda</label>
-        <select id="ren-moneda"><option>S/</option><option>USD</option><option>COP</option></select>
+        <select id="ren-moneda" onchange="avisoMonedaRen()"><option>S/</option><option>USD</option><option>COP</option></select>
       </div>
     </div>
+    <div class="alert alert-warn" id="ren-aviso-moneda" style="display:none"><i class="ti ti-alert-triangle"></i><div>Cambiaste la moneda. Las finanzas cuentan todos los pagos del cliente en la moneda de su ficha, así que sus pagos anteriores también pasarían a contarse en la nueva moneda.</div></div>
     <div class="form-row">
       <div class="form-group"><label>Modalidad</label>
         <select id="ren-modalidad">
@@ -668,6 +669,20 @@ button{cursor:pointer;font-family:var(--font)}
       <div class="form-group"><label>Fecha inicio nuevo ciclo</label>
         <input id="ren-inicio" type="date">
       </div>
+    </div>
+    <div class="section-title" style="margin-top:6px">Plan de producción del nuevo ciclo</div>
+    <div class="form-row">
+      <div class="form-group"><label>Piezas de contenido / mes</label><input id="ren-piezas" type="number" min="0" placeholder="Ej: 12"></div>
+      <div class="form-group"><label>Guiones / mes</label><input id="ren-guiones" type="number" min="0" placeholder="Ej: 12"></div>
+    </div>
+    <div class="form-group">
+      <label>¿Qué incluye?</label>
+      <div class="check-grid" id="ren-incluye"></div>
+    </div>
+    <div class="form-group">
+      <label>Aplica desde la producción de</label>
+      <input id="ren-desde" type="month">
+      <div style="font-size:11px;color:var(--text3);margin-top:4px;line-height:1.4">Mes de producción desde el que se planifican estas piezas (por ejemplo, noviembre = lo que se entrega a fines de noviembre para publicar en diciembre). Es independiente de la fecha de inicio del ciclo.</div>
     </div>
     <div class="form-group" style="margin-bottom:18px">
       <label>Notas del nuevo ciclo (opcional)</label>
@@ -1498,6 +1513,7 @@ function verDetalle(id) {
   const ciclosHTML = (c.ciclos || []).map(ci => `
     <div style="margin-bottom:14px">
       <div style="font-size:12px;font-weight:700;color:var(--text3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Ciclo ${ci.num} &nbsp;·&nbsp; ${fmtDate(ci.inicio)} → ${fmtDate(ci.fin)}</div>
+      ${planCicloHTML(ci)}
       ${(ci.pagos || []).map(p => `
         <div class="pago-row">
           <div>
@@ -1800,6 +1816,32 @@ function incluyeDesdeServicio(s) {
   const m = { 'Meta Ads': ['trafico'], 'Guiones': ['guion'], 'Edición': ['edicion'], 'Guiones + Edición': ['guion', 'edicion'], 'Full Service': ['guion', 'grabacion', 'edicion', 'trafico'] };
   return m[s] || [];
 }
+// ── Plan de cada ciclo (piezas, guiones, servicios y desde qué mes de producción aplica) ──
+const MESES_CORTOS = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
+function mesProdLabel(ym) { if (!/^\d{4}-\d{2}$/.test(ym || '')) return ''; return MESES_CORTOS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4); }
+function incluyeDe(c) { return (Array.isArray(c.incluye) && c.incluye.length) ? c.incluye.filter(Boolean) : incluyeDesdeServicio(c.servicio); }
+function tienePlan(ci) { return ci && ci.piezas !== undefined && ci.piezas !== null && ci.piezas !== ''; }
+// Lo que hoy tiene la ficha, como plan de un ciclo
+function planDeFicha(c) { return { piezas: parseInt(c.piezas) || 0, guiones: parseInt(c.guiones) || 0, incluye: incluyeDe(c).slice(), monto: parseFloat(c.monto) || 0, moneda: c.moneda || '', modalidad: c.modalidad || '' }; }
+// Para guardar: los ciclos sin los pagos (el servidor solo guarda fechas y plan; así el pedido es más liviano)
+function ciclosParaGuardar(ciclos) { return (ciclos || []).map(ci => { const o = Object.assign({}, ci); delete o.pagos; return o; }); }
+function planCicloHTML(ci) {
+  if (!tienePlan(ci)) return '';
+  const partes = [ci.piezas + ' piezas'];
+  if (ci.guiones) partes.push(ci.guiones + ' guiones');
+  if (ci.monto) partes.push((ci.moneda || '') + ' ' + parseFloat(ci.monto).toLocaleString());
+  if (ci.desde) partes.push('producción desde ' + mesProdLabel(ci.desde));
+  return '<div style="font-size:12px;color:var(--text2);margin:-4px 0 8px">' + partes.join(' · ') + '</div>';
+}
+function setIncluyeRen(arr) {
+  document.getElementById('ren-incluye').innerHTML = SERVICIOS_CAT.map(s => '<label class="check-item"><input type="checkbox" value="' + s.k + '"' + ((arr || []).includes(s.k) ? ' checked' : '') + '> ' + s.t + '</label>').join('');
+}
+function getIncluyeRen() { return Array.from(document.querySelectorAll('#ren-incluye input:checked')).map(i => i.value); }
+function avisoMonedaRen() {
+  const id = document.getElementById('modal-renovar').getAttribute('data-cliente-id');
+  const c = DB.find(x => String(x.id) === String(id));
+  document.getElementById('ren-aviso-moneda').style.display = (c && document.getElementById('ren-moneda').value !== c.moneda) ? 'flex' : 'none';
+}
 function getIncluyeForm() {
   return Array.from(document.querySelectorAll('#f-incluye input:checked')).map(i => i.value);
 }
@@ -1883,7 +1925,12 @@ async function renovarCliente() {
   document.getElementById('ren-modalidad').value = c.modalidad;
   document.getElementById('ren-inicio').value = ns;
   document.getElementById('ren-notas').value = '';
+  document.getElementById('ren-piezas').value = c.piezas || '';
+  document.getElementById('ren-guiones').value = c.guiones || '';
+  setIncluyeRen(incluyeDe(c));
+  document.getElementById('ren-desde').value = String(ns).slice(0, 7);
   document.getElementById('modal-renovar').setAttribute('data-cliente-id', id);
+  document.getElementById('ren-aviso-moneda').style.display = 'none';
   openModal('modal-renovar');
 }
 
@@ -1896,7 +1943,16 @@ async function confirmarRenovacion() {
   const nuevaModalidad = document.getElementById('ren-modalidad').value;
   const nuevaFechaInicio = document.getElementById('ren-inicio').value || today();
   const notasRen = document.getElementById('ren-notas').value;
+  const piezasRen = parseInt(document.getElementById('ren-piezas').value) || 0;
+  const guionesRen = parseInt(document.getElementById('ren-guiones').value) || 0;
+  const incluyeRen = getIncluyeRen();
+  const desdeRen = document.getElementById('ren-desde').value || String(nuevaFechaInicio).slice(0, 7);
+  if (incluyeRen.length === 0 && !c.alcanceOtro) { alert('Marca al menos un servicio que incluye el plan'); return; }
+  if (nuevaMoneda !== c.moneda && !confirm('Cambiaste la moneda de ' + c.moneda + ' a ' + nuevaMoneda + '. Las finanzas cuentan todos los pagos del cliente en la moneda de su ficha, así que sus pagos anteriores también pasarían a ' + nuevaMoneda + '. ¿Seguir igual?')) return;
   const last = c.ciclos[c.ciclos.length - 1];
+  // Antes de cambiar la ficha: los ciclos que aún no tienen plan guardan el que tenían (historial y producción de meses anteriores)
+  const fotoFicha = planDeFicha(c);
+  c.ciclos.forEach(ci => { if (!tienePlan(ci)) Object.assign(ci, fotoFicha); });
   const newStart = parseDate(nuevaFechaInicio);
   const ns = nuevaFechaInicio;
   let fin, pagos;
@@ -1916,18 +1972,24 @@ async function confirmarRenovacion() {
   c.monto = nuevoMonto;
   c.moneda = nuevaMoneda;
   c.modalidad = nuevaModalidad;
+  c.piezas = piezasRen;
+  c.guiones = guionesRen;
+  c.incluye = incluyeRen;
+  c.servicio = servicioLabel({ incluye: incluyeRen, alcanceOtro: c.alcanceOtro });
   if (notasRen) c.notas = (c.notas ? c.notas + ' | ' : '') + notasRen;
-  const newCiclo = { num: last.num+1, inicio: ns, fin, pagos };
+  const newCiclo = { num: last.num+1, inicio: ns, fin, pagos,
+    piezas: piezasRen, guiones: guionesRen, incluye: incluyeRen.slice(), monto: nuevoMonto, moneda: nuevaMoneda, modalidad: nuevaModalidad, desde: desdeRen };
   c.ciclos.push(newCiclo);
   closeModal('modal-renovar');
   setSyncState('syncing');
-  await apiPost('saveCliente', { data: { ...c } });
+  await apiPost('saveCliente', { data: { ...c, ciclos: ciclosParaGuardar(c.ciclos) } });
   for (const p of pagos) {
     await apiPost('savePago', { data: {
       id: p.id, clienteId: id, ciclo: newCiclo.num,
       fecha: p.fecha||today(), concepto: p.concepto,
       monto: p.monto, estado: p.estado,
-      comprobanteNombre: '', comprobanteLink: '', comprobanteNotas: ''
+      comprobanteNombre: '', comprobanteLink: '', comprobanteNotas: '',
+      moneda: nuevaMoneda
     }});
   }
   setSyncState('ok');
@@ -1983,8 +2045,10 @@ async function guardarCliente() {
     Object.assign(c, data);
     c.ciclos = ciclosOrig;
     c.docs = docsOrig;
+    const conPlan = (ciclosOrig || []).filter(tienePlan);
+    if (conPlan.length) Object.assign(conPlan[conPlan.length - 1], { piezas, guiones, incluye: incluye.slice() });
     data.id = editingId;
-    data.ciclos = ciclosOrig;
+    data.ciclos = ciclosParaGuardar(ciclosOrig);
     data.docs = docsOrig;
     await apiPost('saveCliente', { data });
     setSyncState('ok');
@@ -1995,10 +2059,10 @@ async function guardarCliente() {
     let ciclosPagos = [{ id: p1id, fecha: fp1||today(), concepto: 'Pago 1 — Ciclo 1', monto: mp1, estado: 'Pendiente', comprobante: null, comprobantes: [] }];
     if (modalidad === '3meses' && fp2) ciclosPagos.push({ id: uid(), fecha: fp2, concepto: 'Pago 2 — Ciclo 1', monto: mp2, estado: 'Pendiente', comprobante: null, comprobantes: [] });
     data.id = uid();
-    data.ciclos = [{ num: 1, inicio, fin, pagos: ciclosPagos }];
+    data.ciclos = [Object.assign({ num: 1, inicio, fin, pagos: ciclosPagos }, planDeFicha(data))];
     data.docs = [];
     DB.push(data);
-    await apiPost('saveCliente', { data });
+    await apiPost('saveCliente', { data: { ...data, ciclos: ciclosParaGuardar(data.ciclos) } });
     for (const p of ciclosPagos) {
       await apiPost('savePago', { data: {
         id: p.id, clienteId: data.id, ciclo: 1,
