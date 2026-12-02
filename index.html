@@ -262,6 +262,7 @@ button{cursor:pointer;font-family:var(--font)}
         <button class="btn btn-sm" onclick="recargar()"><i class="ti ti-refresh"></i>Actualizar</button>
       </div>
     </div>
+    <div id="dash-cuentas" style="margin-bottom:16px"></div>
     <div class="metrics" id="metrics-row"><div class="loading"><div class="spinner"></div></div></div>
     <div class="card-grid" style="grid-template-columns:1fr 1fr;">
       <div class="card"><div class="section-title" id="upcoming-label">Vencimientos próximos — 30 días</div><div id="upcoming-list"><div class="loading"><div class="spinner"></div></div></div></div>
@@ -894,7 +895,7 @@ button{cursor:pointer;font-family:var(--font)}
 </div>
 
 <script>
-const APP_VERSION = '3.1 · Cuentas';
+const APP_VERSION = '3.2 · Cuentas';
 const API = 'https://script.google.com/macros/s/AKfycbzupkms2x22Qi0DsbGLW1adf0ltpP6-09v1SVWbs3PnOxIPwiaErhHwDznTyWoRI8iHWA/exec';
 let DB = [];
 let dashFiltroMes = '';
@@ -1017,6 +1018,7 @@ function closeModal(id) { document.getElementById(id).classList.remove('open'); 
 
 // ── DASHBOARD ─────────────────────────────────────────────────────────────────
 function renderDashboard() {
+  try { renderDashCuentas(); } catch (e) { console.error('renderDashCuentas:', e); }
   // Sincronizar globals con DOM si el selector existe
   const _ms = document.getElementById('dash-mes');
   const _as = document.getElementById('dash-anio');
@@ -1538,6 +1540,26 @@ async function guardarBanco() {
   setSyncState('syncing');
   try { const r = await apiPost('saveCuentaBancaria', { data }); if (r && r.ok === false) throw new Error(r.error); setSyncState('ok'); } catch (e) { setSyncState('error'); alert('No se pudo guardar: ' + e.message + '\n¿Actualizaste el Apps Script a la versión 3.1?'); }
   closeModal('modal-banco'); renderFinanzas();
+}
+// Saldo de cada cuenta en el Dashboard: Agencia soles · Agencia dólares · Digital dólares
+function renderDashCuentas() {
+  const el = document.getElementById('dash-cuentas'); if (!el) return;
+  const act = CUENTAS.filter(c => c.estado !== 'Inactiva');
+  if (!act.length) { el.innerHTML = ''; return; }
+  const orden = c => (c.linea === 'agencia' ? 0 : 1) * 10 + (c.moneda === 'S/' ? 0 : c.moneda === 'USD' ? 1 : 2);
+  const estilo = c => c.linea === 'digital' ? { borde: 'var(--bluepurp)', fondo: '#f3f5ff' } : (c.moneda === 'S/' ? { borde: 'var(--vino)', fondo: 'var(--vino-light)' } : { borde: 'var(--lilac)', fondo: 'var(--lilac-bg)' });
+  const total = {};
+  const cards = act.slice().sort((a, b) => orden(a) - orden(b)).map(c => {
+    const r = saldoCuenta(c), e = estilo(c);
+    total[c.moneda] = (total[c.moneda] || 0) + r.saldo;
+    return '<div onclick="goTo(\'finanzas\', document.querySelector(\'.nav-btn[onclick*=finanzas]\'))" style="cursor:pointer;border:1px solid var(--vino-border);border-top:4px solid ' + e.borde + ';border-radius:12px;padding:12px 14px;background:' + e.fondo + '">'
+      + '<div style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text3);font-weight:600">' + esc(c.nombre) + '</div>'
+      + '<div style="font-size:24px;font-weight:700;margin:4px 0 2px;color:' + (r.saldo >= 0 ? 'var(--vino)' : 'var(--terra)') + '">' + fmtMon(c.moneda, r.saldo) + '</div>'
+      + '<div style="font-size:11px;color:var(--text3)">Entró ' + fmtMon(c.moneda, r.cobros + r.ing + r.tin) + ' · Salió ' + fmtMon(c.moneda, r.egr + r.tout) + '</div></div>';
+  }).join('');
+  const sumas = Object.keys(total).map(m => fmtMon(m, total[m])).join(' · ');
+  el.innerHTML = '<div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px"><div class="section-title" style="margin:0;border:none;padding:0">💰 Cuentas — cuánto hay en cada una</div><div style="font-size:11px;color:var(--text3)">Total empresa: ' + sumas + ' · toca una cuenta para ver el detalle</div></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">' + cards + '</div>';
 }
 function setLineaBalance_ui() {
   ['', 'agencia', 'digital'].forEach(k => { const b = document.getElementById('linea-btn-' + k); if (!b) return;
