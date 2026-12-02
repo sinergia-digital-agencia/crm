@@ -336,6 +336,7 @@ button{cursor:pointer;font-family:var(--font)}
       </div>
       <div id="cuentas-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px"></div>
       <div id="transferencias-list" style="margin-top:10px"></div>
+      <div id="bancos-panel" style="margin-top:16px;border-top:1px solid var(--vino-border);padding-top:14px"></div>
     </div>
 
     <!-- Selector de línea para el balance -->
@@ -617,6 +618,7 @@ button{cursor:pointer;font-family:var(--font)}
         <select id="cta-moneda"><option>S/</option><option>USD</option><option>COP</option></select>
       </div>
     </div>
+    <div class="form-group" style="margin-bottom:10px"><label>Cuenta bancaria donde está esta plata</label><select id="cta-banco"></select></div>
     <div class="form-row">
       <div class="form-group"><label>Saldo inicial</label><input id="cta-saldo" type="number" step="0.01" placeholder="0"></div>
       <div class="form-group"><label>Saldo al día</label><input id="cta-fecha" type="date"></div>
@@ -628,6 +630,36 @@ button{cursor:pointer;font-family:var(--font)}
     <div class="btn-group" style="justify-content:flex-end">
       <button class="btn btn-sm" onclick="closeModal('modal-cuenta')">Cancelar</button>
       <button class="btn btn-primary btn-sm" onclick="guardarCuenta()"><i class="ti ti-device-floppy"></i>Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: datos bancarios -->
+<div class="overlay" id="modal-banco">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-banco-title">Cuenta bancaria</span>
+      <button class="btn btn-icon btn-sm" onclick="closeModal('modal-banco')"><i class="ti ti-x"></i></button>
+    </div>
+    <input type="hidden" id="bk-id">
+    <div class="form-row">
+      <div class="form-group"><label>Alias</label><input id="bk-alias" placeholder="Ej: Cuenta dólares"></div>
+      <div class="form-group"><label>Banco</label><input id="bk-banco" placeholder="Ej: BCP"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Titular</label><input id="bk-titular" placeholder="Nombre o razón social"></div>
+      <div class="form-group"><label>Tipo de cuenta</label><select id="bk-tipo"><option>Ahorros</option><option>Corriente</option><option>Otra</option></select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Moneda</label><select id="bk-moneda"><option>S/</option><option>USD</option><option>COP</option></select></div>
+      <div class="form-group"><label>Estado</label><select id="bk-estado"><option>Activa</option><option>Inactiva</option></select></div>
+    </div>
+    <div class="form-group" style="margin-bottom:10px"><label>Número de cuenta</label><input id="bk-numero" inputmode="numeric" placeholder="Solo números, sin espacios"></div>
+    <div class="form-group" style="margin-bottom:10px"><label>CCI (interbancario)</label><input id="bk-cci" inputmode="numeric" placeholder="20 dígitos"></div>
+    <div class="form-group" style="margin-bottom:18px"><label>Notas</label><input id="bk-notas" placeholder="Ej: usar para contratos de clientes de Perú"></div>
+    <div class="btn-group" style="justify-content:flex-end">
+      <button class="btn btn-sm" onclick="closeModal('modal-banco')">Cancelar</button>
+      <button class="btn btn-primary btn-sm" onclick="guardarBanco()"><i class="ti ti-device-floppy"></i>Guardar</button>
     </div>
   </div>
 </div>
@@ -862,7 +894,7 @@ button{cursor:pointer;font-family:var(--font)}
 </div>
 
 <script>
-const APP_VERSION = '3.0 · Cuentas';
+const APP_VERSION = '3.1 · Cuentas';
 const API = 'https://script.google.com/macros/s/AKfycbzupkms2x22Qi0DsbGLW1adf0ltpP6-09v1SVWbs3PnOxIPwiaErhHwDznTyWoRI8iHWA/exec';
 let DB = [];
 let dashFiltroMes = '';
@@ -921,6 +953,7 @@ async function recargar() {
       INGRESOS_MANUAL = r.ingresosManual || [];
       CUENTAS = r.cuentas || [];
       TRANSFERENCIAS = r.transferencias || [];
+      CUENTAS_BANCARIAS = r.cuentasBancarias || [];
       const av = document.getElementById('app-version'); if (av) av.textContent = 'v' + APP_VERSION + (r.version ? ' · Sheet ' + r.version.split(' ')[0] : ' · ⚠ actualizar Apps Script');
     }
     setSyncState('ok');
@@ -1383,6 +1416,7 @@ function setMonedaBalance(mon) {
 // ── CUENTAS: línea agencia / línea digital ──────────────────────────────────
 let CUENTAS = [];
 let TRANSFERENCIAS = [];
+let CUENTAS_BANCARIAS = [];
 let lineaBalance = '';   // '' = toda la empresa | 'agencia' | 'digital'
 
 function cuentaPorDefecto(mon) { return CUENTAS.find(c => c.estado !== 'Inactiva' && c.linea === 'agencia' && c.moneda === mon) || null; }
@@ -1397,6 +1431,8 @@ function cuentaBadge(mov, mon) {
   return '<span class="badge ' + (c.linea === 'digital' ? 'badge-blue' : 'badge-gray') + '" style="font-size:10px">' + c.nombre + '</span>';
 }
 function num(x) { return parseFloat(x) || 0; }
+function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+function bancoDe(c) { return CUENTAS_BANCARIAS.find(b => b.id === c.banco) || CUENTAS_BANCARIAS.find(b => b.estado !== 'Inactiva' && b.moneda === c.moneda) || null; }
 
 // Saldo = saldo inicial + movimientos desde la fecha del saldo (incluida)
 function saldoCuenta(c) {
@@ -1429,6 +1465,7 @@ function setLineaBalance(l) {
 function renderCuentas() {
   const g = document.getElementById('cuentas-grid'); if (!g) return;
   setLineaBalance_ui();
+  renderBancos();
   g.innerHTML = CUENTAS.length === 0
     ? '<div class="empty-state" style="grid-column:1/-1"><i class="ti ti-building-bank"></i><p>Sin cuentas todavía. Actualiza el Apps Script (versión 3.0) y recarga.</p></div>'
     : CUENTAS.map(c => {
@@ -1439,7 +1476,7 @@ function renderCuentas() {
           + '<span class="badge ' + (dig ? 'badge-blue' : 'badge-vino') + '" style="font-size:10px">' + (dig ? 'Digital' : 'Agencia') + '</span></div>'
           + '<div style="font-size:22px;font-weight:700;margin:6px 0 2px;color:' + (r.saldo >= 0 ? 'var(--vino)' : 'var(--terra)') + '">' + fmtMon(c.moneda, r.saldo) + '</div>'
           + '<div style="font-size:11px;color:var(--text3);line-height:1.45">Inicial ' + fmtMon(c.moneda, num(c.saldoInicial)) + (c.fechaSaldo ? ' al ' + fmtDate(c.fechaSaldo) : ' (todo el historial)') + '<br>+ ' + fmtMon(c.moneda, r.cobros + r.ing + r.tin) + ' · − ' + fmtMon(c.moneda, r.egr + r.tout) + '</div>'
-          + '<div style="margin-top:7px"><button class="btn btn-sm" onclick="abrirCuenta(\'' + c.id + '\')"><i class="ti ti-pencil"></i>Editar</button></div></div>';
+          + '<div style="font-size:11px;color:var(--text3);margin-top:3px">' + (bancoDe(c) ? '🏦 ' + esc(bancoDe(c).alias || bancoDe(c).banco) : '') + '</div><div style="margin-top:7px"><button class="btn btn-sm" onclick="abrirCuenta(\'' + c.id + '\')"><i class="ti ti-pencil"></i>Editar</button></div></div>';
       }).join('');
   // totales por línea y moneda
   const tot = {};
@@ -1455,6 +1492,53 @@ function renderCuentas() {
     }).join('');
   }
 }
+function renderBancos() {
+  const el = document.getElementById('bancos-panel'); if (!el) return;
+  const cards = CUENTAS_BANCARIAS.map(b => {
+    const ledgers = CUENTAS.filter(c => c.estado !== 'Inactiva' && bancoDe(c) && bancoDe(c).id === b.id);
+    const fisico = ledgers.reduce((a, c) => a + saldoCuenta(c).saldo, 0);
+    const fila = (lbl, val, campo) => '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;padding:3px 0"><span style="color:var(--text3)">' + lbl + '</span><span style="display:flex;align-items:center;gap:6px"><strong style="word-break:break-all;text-align:right">' + (val ? esc(val) : '<em style="color:var(--text3);font-weight:400">sin completar</em>') + '</strong>'
+      + (val ? '<button class="btn btn-sm btn-icon" title="Copiar" onclick="copiarBanco(\'' + b.id + '\',\'' + campo + '\')"><i class="ti ti-copy"></i></button>' : '') + '</span></div>';
+    return '<div style="border:1px solid var(--vino-border);border-top:3px solid var(--vino);border-radius:10px;padding:12px 14px;background:var(--surface);' + (b.estado === 'Inactiva' ? 'opacity:.55' : '') + '">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><strong style="font-size:14px">🏦 ' + esc(b.alias || b.banco || 'Cuenta') + '</strong><span class="badge badge-lilac" style="font-size:10px">' + esc(b.moneda) + '</span></div>'
+      + fila('Banco', b.banco, 'banco') + fila('Titular', b.titular, 'titular') + fila('Tipo', b.tipo, 'tipo') + fila('N° de cuenta', b.numeroCuenta, 'numeroCuenta') + fila('CCI', b.cci, 'cci')
+      + (b.notas ? '<div style="font-size:11px;color:var(--text3);margin-top:4px">' + esc(b.notas) + '</div>' : '')
+      + '<div style="font-size:11px;color:var(--text2);margin-top:6px;padding-top:6px;border-top:1px dashed var(--vino-border)">En la cuenta (suma de sus líneas): <strong>' + fmtMon(b.moneda, fisico) + '</strong>'
+      + (ledgers.length > 1 ? '<br>' + ledgers.map(c => esc(c.nombre) + ': ' + fmtMon(c.moneda, saldoCuenta(c).saldo)).join(' · ') : '') + '</div>'
+      + '<div class="btn-group" style="margin-top:8px"><button class="btn btn-sm" onclick="copiarBanco(\'' + b.id + '\')"><i class="ti ti-copy"></i>Copiar todos los datos</button><button class="btn btn-sm" onclick="abrirBanco(\'' + b.id + '\')"><i class="ti ti-pencil"></i>Editar</button></div></div>';
+  }).join('');
+  el.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><div><div class="section-title" style="margin:0;border:none;padding:0">Datos bancarios de la empresa</div><div style="font-size:11px;color:var(--text3);margin-top:2px">Para contratos, cobros y pagos: copia el dato desde aquí.</div></div><button class="btn btn-sm" onclick="abrirBanco()"><i class="ti ti-plus"></i>Agregar cuenta bancaria</button></div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px">' + (cards || '<div class="empty-state" style="grid-column:1/-1"><i class="ti ti-building-bank"></i><p>Sin cuentas bancarias. Actualiza el Apps Script (3.1) y recarga.</p></div>') + '</div>';
+}
+function textoBanco(b) {
+  return ['Titular: ' + (b.titular || ''), 'Banco: ' + (b.banco || ''), 'Tipo de cuenta: ' + (b.tipo || '') + ' en ' + (b.moneda === 'S/' ? 'soles' : b.moneda === 'USD' ? 'dólares' : b.moneda),
+    'N° de cuenta: ' + (b.numeroCuenta || ''), 'CCI: ' + (b.cci || '')].join('\n');
+}
+async function copiarBanco(id, campo) {
+  const b = CUENTAS_BANCARIAS.find(x => x.id === id); if (!b) return;
+  const t = campo ? String(b[campo] || '') : textoBanco(b);
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e2) {} ta.remove(); }
+  const l = document.getElementById('sync-label'); if (l) { const prev = l.textContent; l.textContent = '✓ Copiado'; setTimeout(() => { l.textContent = prev; }, 1500); }
+}
+function abrirBanco(id) {
+  const b = CUENTAS_BANCARIAS.find(x => x.id === id) || { alias: '', banco: '', titular: '', tipo: 'Ahorros', moneda: 'S/', numeroCuenta: '', cci: '', notas: '', estado: 'Activa' };
+  document.getElementById('modal-banco-title').textContent = id ? 'Editar cuenta bancaria' : 'Agregar cuenta bancaria';
+  document.getElementById('bk-id').value = id || '';
+  [['alias','alias'],['banco','banco'],['titular','titular'],['tipo','tipo'],['moneda','moneda'],['estado','estado'],['numero','numeroCuenta'],['cci','cci'],['notas','notas']].forEach(p => { document.getElementById('bk-' + p[0]).value = b[p[1]] || ''; });
+  openModal('modal-banco');
+}
+async function guardarBanco() {
+  const g = k => document.getElementById('bk-' + k).value.trim();
+  if (!g('alias') && !g('banco')) { alert('Ponle un alias o el nombre del banco'); return; }
+  const num = g('numero').replace(/[\s-]/g, ''), cci = g('cci').replace(/[\s-]/g, '');
+  if ((num && !/^\d+$/.test(num)) || (cci && !/^\d+$/.test(cci))) { alert('El número de cuenta y el CCI deben tener solo números'); return; }
+  const data = { id: document.getElementById('bk-id').value || uid(), alias: g('alias'), banco: g('banco'), titular: g('titular'), tipo: g('tipo'), moneda: g('moneda'), numeroCuenta: num, cci, notas: g('notas'), estado: g('estado') };
+  const i = CUENTAS_BANCARIAS.findIndex(b => b.id === data.id); if (i >= 0) CUENTAS_BANCARIAS[i] = data; else CUENTAS_BANCARIAS.push(data);
+  setSyncState('syncing');
+  try { const r = await apiPost('saveCuentaBancaria', { data }); if (r && r.ok === false) throw new Error(r.error); setSyncState('ok'); } catch (e) { setSyncState('error'); alert('No se pudo guardar: ' + e.message + '\n¿Actualizaste el Apps Script a la versión 3.1?'); }
+  closeModal('modal-banco'); renderFinanzas();
+}
 function setLineaBalance_ui() {
   ['', 'agencia', 'digital'].forEach(k => { const b = document.getElementById('linea-btn-' + k); if (!b) return;
     b.style.borderColor = k === lineaBalance ? 'var(--vino)' : ''; b.style.color = k === lineaBalance ? 'var(--vino)' : ''; b.style.fontWeight = k === lineaBalance ? '600' : ''; });
@@ -1463,7 +1547,7 @@ function setLineaBalance_ui() {
 function opcionesCuentas(selId, valor) {
   const sel = document.getElementById(selId); if (!sel) return;
   const act = CUENTAS.filter(c => c.estado !== 'Inactiva');
-  sel.innerHTML = act.length ? act.map(c => '<option value="' + c.id + '">' + c.nombre + ' (' + c.moneda + ')</option>').join('') : '<option value="">Agencia (por defecto)</option>';
+  sel.innerHTML = act.length ? act.map(c => '<option value="' + c.id + '">' + c.nombre + ' (' + c.moneda + ')' + (bancoDe(c) && bancoDe(c).banco ? ' · ' + esc(bancoDe(c).banco) : '') + '</option>').join('') : '<option value="">Agencia (por defecto)</option>';
   if (valor) sel.value = valor;
 }
 function syncMonedaCuenta(selId, monId) {
@@ -1487,6 +1571,8 @@ function abrirCuenta(id) {
   document.getElementById('cta-saldo').value = c.saldoInicial === 0 ? '0' : (c.saldoInicial || '');
   document.getElementById('cta-fecha').value = c.fechaSaldo || '';
   document.getElementById('cta-estado').value = c.estado || 'Activa';
+  document.getElementById('cta-banco').innerHTML = '<option value="">— Automático por moneda —</option>' + CUENTAS_BANCARIAS.map(b => '<option value="' + b.id + '">' + esc(b.alias || b.banco) + ' (' + b.moneda + ')</option>').join('');
+  document.getElementById('cta-banco').value = c.banco || '';
   openModal('modal-cuenta');
 }
 async function guardarCuenta() {
@@ -1494,7 +1580,7 @@ async function guardarCuenta() {
   if (!nombre) { alert('Ponle un nombre a la cuenta'); return; }
   const idPrev = document.getElementById('cta-id').value;
   const data = { id: idPrev || uid(), nombre, linea: document.getElementById('cta-linea').value, moneda: document.getElementById('cta-moneda').value,
-    saldoInicial: parseFloat(document.getElementById('cta-saldo').value) || 0, fechaSaldo: document.getElementById('cta-fecha').value || '', estado: document.getElementById('cta-estado').value };
+    saldoInicial: parseFloat(document.getElementById('cta-saldo').value) || 0, fechaSaldo: document.getElementById('cta-fecha').value || '', estado: document.getElementById('cta-estado').value, banco: document.getElementById('cta-banco').value };
   const i = CUENTAS.findIndex(c => c.id === data.id); if (i >= 0) CUENTAS[i] = data; else CUENTAS.push(data);
   setSyncState('syncing');
   try { const r = await apiPost('saveCuenta', { data }); if (r && r.ok === false) throw new Error(r.error); setSyncState('ok'); } catch (e) { setSyncState('error'); alert('No se pudo guardar la cuenta: ' + e.message + '\n¿Actualizaste el Apps Script a la versión 3.0?'); }
